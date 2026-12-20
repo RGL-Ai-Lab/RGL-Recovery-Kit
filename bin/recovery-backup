@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+root="${RECOVERY_ROOT:-$HOME/.local/share/recovery-kit}"
+mkdir -p "$root/backups"
+stamp="$(date +%Y%m%d-%H%M%S)"
+[[ ! -e "$root/backups/config-$stamp.tar.gz" ]] || exit 2
+out="$root/backups/config-$stamp.tar.gz"
+case "$(uname -s)" in
+ Linux) items=(.config/systemd/user);;
+ Darwin) items=(); for f in "$HOME"/Library/LaunchAgents/*.plist; do
+  [[ -f "$f" ]] && items+=("${f#"$HOME/"}")
+ done;;
+ *) exit 2;;
+esac
+(("${#items[@]}" > 0))
+tar -czf "$out.tmp" -C "$HOME" "${items[@]}"
+gzip -t "$out.tmp"
+mv "$out.tmp" "$out"
+if command -v sha256sum >/dev/null; then
+ sha256sum "$out" > "$out.sha256"; sha256sum -c "$out.sha256"
+else
+ shasum -a 256 "$out" > "$out.sha256"; shasum -a 256 -c "$out.sha256"
+fi
+echo "Verified local backup: $out"
