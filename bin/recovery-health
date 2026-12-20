@@ -1,0 +1,4 @@
+#!/bin/bash
+set -u
+uname -s; uptime; df -h
+if [[ "$(uname -s)" == Linux ]]; then free -h; for u in "$@"; do systemctl --user is-active -- "$u" || true; done; fi
