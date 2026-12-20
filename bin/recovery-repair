@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+u="${1:-}"
+[[ "$u" =~ ^[a-zA-Z0-9_@.-]+\.(service|timer)$ && "$u" != -* ]] || exit 2
+if systemctl --user is-active --quiet "$u"; then echo "Already active"; exit 0; fi
+[[ "${2:-}" == --apply ]] || { echo "Dry run: would start $u"; exit 0; }
+systemctl --user start "$u"
+systemctl --user is-active "$u"
