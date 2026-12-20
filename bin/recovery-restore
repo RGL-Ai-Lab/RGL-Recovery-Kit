@@ -1,0 +1,38 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+root="${RECOVERY_ROOT:-$HOME/.local/share/recovery-kit}"
+mkdir -p "$root/config"
+case "${1:-list}" in
+list) for f in "$root"/backups/config-*.tar.gz; do [[ ! -f "$f" ]] || basename "$f"; done ;;
+stage)
+ name="${2:-}"
+ [[ "$name" =~ ^config-[0-9]{8}-[0-9]{6}\.tar\.gz$ ]] || { echo "Invalid archive name"; exit 2; }
+ archive="$root/backups/$name"
+ expected="$(cut -d " " -f 1 < "$archive.sha256")"
+ actual="$(python3 -c 'import hashlib,sys; print(hashlib.file_digest(open(sys.argv[1],"rb"),"sha256").hexdigest())' "$archive")"
+ [[ "$expected" == "$actual" ]] || exit 2
+ stage="$(mktemp -d "$root/config/restore-XXXXXXXX")"
+ python3 - "$archive" "$stage" <<'PY'
+import sys, tarfile, pathlib, shutil
+root = pathlib.Path(sys.argv[2]).resolve()
+with tarfile.open(sys.argv[1], "r:gz") as t:
+    for m in t.getmembers():
+        rel = pathlib.PurePosixPath(m.name)
+        if rel.is_absolute() or ".." in rel.parts:
+            raise ValueError("Unsafe archive member")
+        if not (m.isfile() or m.isdir()):
+            continue
+        dest = root.joinpath(*rel.parts)
+        if m.isdir():
+            dest.mkdir(parents=True, exist_ok=True)
+        else:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with t.extractfile(m) as src, dest.open("xb") as out:
+                shutil.copyfileobj(src, out)
+print("Verified files staged:", root)
+PY
+ echo "No live configuration changed."
+ ;;
+*) echo "Usage: recovery-restore list | stage ARCHIVE"; exit 2;;
+esac
